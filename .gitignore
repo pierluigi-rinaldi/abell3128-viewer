@@ -1,0 +1,3 @@
+viewer/
+*.log
+__pycache__/

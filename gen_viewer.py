@@ -1,0 +1,38 @@
+"""Write viewer/index.html: OpenSeadragon deep-zoom of the Abell 3128 Roman RGB layers, RA/Dec readout,
+toggleable markers (F062 dropouts from photoz/f062_dropout_check.fits [true_drop], LRD candidates from
+photoz/lrd_candidates_tight.fits). Tile sources are inline so the page works from file://."""
+import glob, json, numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+from astropy.table import Table
+R = "/net/texel/data/users/rinaldi/roman_test"; D = f"{R}/coadds"
+def offs(f):
+    h = fits.getheader(f, 1); return int(round(-h["CRPIX1"] + 0.5)), int(round(-h["CRPIX2"] + 0.5)), h
+ref = offs(sorted(glob.glob(f"{D}/F158/*_coadd.fits"))[0])
+def layer_wcs(files, binf):
+    OO = [offs(f)[:2] for f in files]; X0 = min(o[0] for o in OO); Y0 = min(o[1] for o in OO)
+    NY = (max(o[1] for o in OO) - Y0 + 5000) // binf
+    x, y, h = ref; w = WCS(h).celestial
+    crpix1 = h["CRPIX1"] + x - X0; crpix2 = h["CRPIX2"] + y - Y0          # FITS 1-based, full res, y up
+    cd = w.pixel_scale_matrix
+    return dict(crval=list(map(float, w.wcs.crval)), cd=cd.tolist(), crpix=[float(crpix1), float(crpix2)], bin=binf, ny=int(NY))
+press = layer_wcs(sorted(glob.glob(f"{D}/F158/*_coadd.fits")) + sorted(glob.glob(f"{D}/F146/*_coadd.fits")) + sorted(glob.glob(f"{D}/F213/*_coadd.fits")), 2)
+drop = layer_wcs(sorted(glob.glob(f"{D}/F062/*_coadd.fits")), 1)
+def dzi(name):
+    import re; t = open(f"{R}/viewer/{name}.dzi").read()
+    W = int(re.search(r'Width="(\d+)"', t).group(1)); H = int(re.search(r'Height="(\d+)"', t).group(1))
+    return {"Image": {"xmlns": "http://schemas.microsoft.com/deepzoom/2008", "Url": f"{name}_files/", "Format": "jpg", "Overlap": "1", "TileSize": "512", "Size": {"Width": str(W), "Height": str(H)}}}
+layers = []
+import os
+for name, wc, lab in (("press", press, "Full field: B=F146 G=F158 R=F213 (0.11\"/px)"), ("dropout", drop, "Dropout palette: B=F062 G=F106 R=F158+F213 (0.055\"/px)")):
+    if os.path.exists(f"{R}/viewer/{name}.dzi"):
+        layers.append({"name": name, "label": lab, "src": dzi(name), "wcs": wc})
+mk = {}
+d = Table.read(f"{R}/photoz/f062_dropout_check.fits"); d = d[d["true_drop"]]
+mk["F062 dropouts (341)"] = [[float(r), float(s), f"id {i}  F062-F106>{l:.1f}"] for r, s, i, l in zip(d["ra"], d["dec"], d["id"], d["lim62_106"])]
+try:
+    l = Table.read(f"{R}/photoz/lrd_candidates_tight.fits"); mk[f"LRD candidates ({len(l)})"] = [[float(r), float(s), f"id {i} z={z:.2f}"] for r, s, i, z in zip(l["ra"], l["dec"], l["id"], l["z_best"])]
+except Exception as e:
+    print("no LRD table", e)
+html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk))
+open(f"{R}/viewer/index.html", "w").write(html); print("layers", [x["name"] for x in layers], "markers", {k: len(v) for k, v in mk.items()})
