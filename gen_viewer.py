@@ -1,6 +1,8 @@
 """Write viewer/index.html: OpenSeadragon deep-zoom of the Abell 3128 Roman RGB layers, RA/Dec readout,
 toggleable markers (F062 dropouts from photoz/f062_dropout_check.fits [true_drop], LRD candidates from
-photoz/lrd_candidates_tight.fits). Tile sources are inline so the page works from file://."""
+photoz/lrd_candidates_tight.fits). Tile sources are inline so the page works from file://.
+Login gate: SHA-256 of "nickname:password" read from viewer_auth.sha256 (kept on texel, not in git).
+URL hash #ra=&dec=&zoom=&layer= (zoom = screen px per arcsec) is kept in sync and the view is kept across layer switches."""
 import glob, json, numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
@@ -34,5 +36,5 @@ try:
     l = Table.read(f"{R}/photoz/lrd_candidates_tight.fits"); mk[f"LRD candidates ({len(l)})"] = [[float(r), float(s), f"id {i} z={z:.2f}"] for r, s, i, z in zip(l["ra"], l["dec"], l["id"], l["z_best"])]
 except Exception as e:
     print("no LRD table", e)
-html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk))
+html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk)).replace("__AUTH__", open(f"{R}/viewer_auth.sha256").read().strip())
 open(f"{R}/viewer/index.html", "w").write(html); print("layers", [x["name"] for x in layers], "markers", {k: len(v) for k, v in mk.items()})

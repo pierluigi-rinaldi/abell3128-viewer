@@ -10,7 +10,14 @@ html,body{margin:0;height:100%;background:#000;font:13px/1.4 -apple-system,Helve
 .mk{width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid;border-radius:50%;box-sizing:border-box;pointer-events:auto;cursor:pointer}
 #list{max-height:240px;overflow:auto;margin-top:6px;font-family:Menlo,monospace;font-size:11px}
 #list div{cursor:pointer;padding:1px 0} #list div:hover{color:#fff;text-decoration:underline}
+#gate{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center}
+#gate form{background:rgba(30,30,36,.95);padding:22px 26px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:240px}
+#gate input{padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee} #gate button{padding:6px;border-radius:5px;cursor:pointer}
+#gerr{color:#ff7a7a;min-height:1em}
 </style></head><body>
+<div id="gate"><form id="gform"><b style="color:#fff">Abell 3128 · Roman WFI viewer</b>
+<input id="gnick" placeholder="nickname" autocomplete="username"><input id="gpass" type="password" placeholder="password" autocomplete="current-password">
+<button type="submit">enter</button><div id="gerr"></div></form></div>
 <div id="v"></div>
 <div id="panel"><b>Abell 3128 · Roman WFI · program 1061</b><br>
 Layer: <select id="layer"></select><br>
@@ -38,21 +45,45 @@ function sky2pix(w, ra, dec) {
   const X = dx + w.crpix[0], Y = dy + w.crpix[1];
   return [(X - 1 - (w.bin - 1) / 2) / w.bin, w.ny - 1 - (Y - 1 - (w.bin - 1) / 2) / w.bin];
 }
+const AUTH = "__AUTH__";
+async function sha256hex(s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+document.getElementById("gform").onsubmit = async e => { e.preventDefault();
+  const h = await sha256hex(document.getElementById("gnick").value.trim() + ":" + document.getElementById("gpass").value);
+  if (h === AUTH) { sessionStorage.setItem("a3128auth", h); document.getElementById("gate").remove(); start(); }
+  else document.getElementById("gerr").textContent = "wrong nickname or password"; };
+if (sessionStorage.getItem("a3128auth") === AUTH) { document.getElementById("gate").remove(); start(); }
+
+function start() {
+const scaleOf = l => 3600 * Math.hypot(l.wcs.cd[0][0], l.wcs.cd[1][0]) * l.wcs.bin;   // arcsec per image pixel of a layer
 const viewer = OpenSeadragon({id: "v", prefixUrl: "https://cdn.jsdelivr.net/npm/openseadragon@4.1/build/openseadragon/images/",
   tileSources: LAYERS[0].src, maxZoomPixelRatio: 4, showNavigator: true, navigatorPosition: "BOTTOM_RIGHT", gestureSettingsMouse: {clickToZoom: false}});
-let cur = 0, shown = {};
+let cur = 0, shown = {}, ready = false;
+// view = sky center + zoom in screen pixels per arcsec: the same on every layer, whatever its pixel scale
+function getView() { const it = viewer.world.getItemAt(0); if (!it) return null;
+  const ip = it.viewportToImageCoordinates(viewer.viewport.getCenter(true)), s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
+  return {ra: s[0], dec: s[1], zoom: it.viewportToImageZoom(viewer.viewport.getZoom(true)) / scaleOf(LAYERS[cur])}; }
+function setView(v, now) { const it = viewer.world.getItemAt(0); if (!it || !v) return; const p = sky2pix(LAYERS[cur].wcs, v.ra, v.dec);
+  viewer.viewport.zoomTo(it.imageToViewportZoom(v.zoom * scaleOf(LAYERS[cur])), null, now);
+  viewer.viewport.panTo(it.imageToViewportCoordinates(p[0], p[1]), now); }
+// URL: #ra=..&dec=..&zoom=..&layer=..   (zoom = screen pixels per arcsec)
+function readHash() { const q = new URLSearchParams(location.hash.slice(1)), ra = parseFloat(q.get("ra")), dec = parseFloat(q.get("dec"));
+  const z = parseFloat(q.get("zoom")), li = LAYERS.findIndex(l => l.name === q.get("layer"));
+  return {view: isFinite(ra) && isFinite(dec) ? {ra, dec, zoom: isFinite(z) && z > 0 ? z : null} : null, layer: li}; }
+function writeHash() { if (!ready) return; const v = getView(); if (!v) return;
+  history.replaceState(null, "", `#ra=${v.ra.toFixed(6)}&dec=${v.dec.toFixed(6)}&zoom=${v.zoom.toPrecision(4)}&layer=${LAYERS[cur].name}`); }
+viewer.addHandler("animation-finish", writeHash);
 const sel = document.getElementById("layer");
 LAYERS.forEach((l, i) => { const o = document.createElement("option"); o.value = i; o.textContent = l.label; sel.appendChild(o); });
-sel.onchange = () => { cur = +sel.value; const c = viewer.viewport.getCenter(), z = viewer.viewport.getZoom();
-  const it = viewer.world.getItemAt(0), ip = it ? it.viewportToImageCoordinates(c) : null, sky = ip ? pix2sky(LAYERS[+sel.dataset.prev || 0].wcs, ip.x, ip.y) : null;
-  viewer.open(LAYERS[cur].src); viewer.addOnceHandler("open", () => { redraw(); if (sky) { const p = sky2pix(LAYERS[cur].wcs, sky[0], sky[1]);
-    viewer.viewport.panTo(viewer.world.getItemAt(0).imageToViewportCoordinates(p[0], p[1]), true); } }); sel.dataset.prev = cur; };
+function switchLayer(i, v) { cur = i; sel.value = i; ready = false; viewer.open(LAYERS[cur].src);
+  viewer.addOnceHandler("open", () => { if (v) setView(v, true); ready = true; writeHash(); }); }
+sel.onchange = () => switchLayer(+sel.value, getView());
 const mkdiv = document.getElementById("mks"), list = document.getElementById("list");
 Object.keys(MARKERS).forEach((k, i) => { const lab = document.createElement("label");
   lab.innerHTML = `<input type="checkbox"> <span style="color:${COLORS[i]}">●</span> ${k}<br>`; lab.querySelector("input").onchange = e => { shown[k] = e.target.checked; redraw(); };
   mkdiv.appendChild(lab); });
-function goTo(ra, dec, zoomPx) { const it = viewer.world.getItemAt(0); if (!it) return; const p = sky2pix(LAYERS[cur].wcs, ra, dec);
-  const vp = it.imageToViewportCoordinates(p[0], p[1]); viewer.viewport.panTo(vp); viewer.viewport.zoomTo(it.imageToViewportZoom(zoomPx || 1.5)); }
+function goTo(ra, dec, zoomPx) { const it = viewer.world.getItemAt(0); if (!it) return;
+  setView({ra, dec, zoom: (zoomPx || 1.5) / scaleOf(LAYERS[cur])}, false); }
 function redraw() { viewer.clearOverlays(); list.innerHTML = ""; const it = viewer.world.getItemAt(0); if (!it) return;
   Object.keys(MARKERS).forEach((k, i) => { if (!shown[k]) return; MARKERS[k].forEach(m => { const p = sky2pix(LAYERS[cur].wcs, m[0], m[1]);
     const el = document.createElement("div"); el.className = "mk"; el.style.borderColor = COLORS[i]; el.title = m[2] + `  (${m[0].toFixed(5)}, ${m[1].toFixed(5)})`;
@@ -64,4 +95,12 @@ new OpenSeadragon.MouseTracker({element: viewer.container, moveHandler: e => { c
   const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)); const s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
   document.getElementById("coord").textContent = `RA ${s[0].toFixed(5)}  Dec ${s[1].toFixed(5)}`; }});
 document.getElementById("gobtn").onclick = () => { const v = document.getElementById("goto").value.trim().split(/[\s,]+/).map(Number); if (v.length == 2) goTo(v[0], v[1], 2); };
+// start from the URL if it carries a position; follow later hand edits of the URL too
+function fromHash() { const h = readHash(), v = h.view; if (v && !v.zoom) { const g = getView(); v.zoom = g ? g.zoom : 1; }
+  if (h.layer >= 0 && h.layer !== cur) switchLayer(h.layer, v); else if (v) setView(v, true); }
+viewer.addOnceHandler("open", () => { ready = true; const h = readHash();
+  if (h.view || h.layer > 0) fromHash(); else writeHash(); });
+window.addEventListener("hashchange", () => { const v = getView(), h = readHash();
+  if (h.view && v && (Math.abs(h.view.ra - v.ra) > 1e-6 || Math.abs(h.view.dec - v.dec) > 1e-6 || (h.view.zoom && Math.abs(h.view.zoom / v.zoom - 1) > 1e-3)) || (h.layer >= 0 && h.layer !== cur)) fromHash(); });
+}
 </script></body></html>

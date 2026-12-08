@@ -1,3 +1,4 @@
 viewer/
 *.log
 __pycache__/
+viewer_auth.sha256
