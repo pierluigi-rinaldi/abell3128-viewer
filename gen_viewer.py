@@ -24,17 +24,20 @@ def dzi(name):
     import re; t = open(f"{R}/viewer/{name}.dzi").read()
     W = int(re.search(r'Width="(\d+)"', t).group(1)); H = int(re.search(r'Height="(\d+)"', t).group(1))
     return {"Image": {"xmlns": "http://schemas.microsoft.com/deepzoom/2008", "Url": f"{name}_files/", "Format": "jpg", "Overlap": "1", "TileSize": "512", "Size": {"Width": str(W), "Height": str(H)}}}
+PUBLISH = ["press"]          # layers to put on the page (dropout layer off, user Dec 8)
+SHOW_MARKERS = False           # F062 dropout / LRD markers off for now (user Dec 8)
 layers = []
 import os
 for name, wc, lab in (("press", press, "Full field: B=F146 G=F158 R=F213 (0.11\"/px)"), ("dropout", drop, "Dropout palette: B=F062 G=F106 R=F158+F213 (0.055\"/px)")):
-    if os.path.exists(f"{R}/viewer/{name}.dzi"):
+    if name in PUBLISH and os.path.exists(f"{R}/viewer/{name}.dzi"):
         layers.append({"name": name, "label": lab, "src": dzi(name), "wcs": wc})
 mk = {}
-d = Table.read(f"{R}/photoz/f062_dropout_check.fits"); d = d[d["true_drop"]]
-mk["F062 dropouts (341)"] = [[float(r), float(s), f"id {i}  F062-F106>{l:.1f}"] for r, s, i, l in zip(d["ra"], d["dec"], d["id"], d["lim62_106"])]
-try:
+if SHOW_MARKERS:
+  d = Table.read(f"{R}/photoz/f062_dropout_check.fits"); d = d[d["true_drop"]]
+  mk["F062 dropouts (341)"] = [[float(r), float(s), f"id {i}  F062-F106>{l:.1f}"] for r, s, i, l in zip(d["ra"], d["dec"], d["id"], d["lim62_106"])]
+  try:
     l = Table.read(f"{R}/photoz/lrd_candidates_tight.fits"); mk[f"LRD candidates ({len(l)})"] = [[float(r), float(s), f"id {i} z={z:.2f}"] for r, s, i, z in zip(l["ra"], l["dec"], l["id"], l["z_best"])]
-except Exception as e:
+  except Exception as e:
     print("no LRD table", e)
 html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk)).replace("__AUTH__", open(f"{R}/viewer_auth.sha256").read().strip())
 open(f"{R}/viewer/index.html", "w").write(html); print("layers", [x["name"] for x in layers], "markers", {k: len(v) for k, v in mk.items()})

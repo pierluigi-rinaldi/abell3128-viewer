@@ -8,7 +8,8 @@ REMOTE=${2:-$(git -C "$(dirname "$0")" remote get-url origin)}
 TMP=/net/texel/data/users/rinaldi/tmp/gh_pages_build
 rm -rf "$TMP"; mkdir -p "$TMP"
 cp "$VIEWER/index.html" "$TMP/"
-for d in "$VIEWER"/*_files; do cp -r "$d" "$TMP/"; done   # tile pyramids only; .dzi/.log not needed
+# only the tile pyramids that index.html references ("Url": "<name>_files/"); .dzi/.log not needed
+for n in $(grep -o "\"Url\": \"[A-Za-z0-9_-]*_files/\"" "$VIEWER/index.html" | sed "s/.*\"\\([A-Za-z0-9_-]*_files\\)\/\"/\\1/" | sort -u); do cp -r "$VIEWER/$n" "$TMP/"; done
 touch "$TMP/.nojekyll"                                      # serve as-is, skip the Jekyll build
 cd "$TMP"
 git init -q
