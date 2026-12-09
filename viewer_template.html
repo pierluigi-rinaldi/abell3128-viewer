@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;background:#000;font:13px/1.4 -apple-system,Helve
 #gate form{background:rgba(30,30,36,.95);padding:22px 26px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:240px}
 #gate input{padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee} #gate button{padding:6px;border-radius:5px;cursor:pointer}
 #gerr{color:#ff7a7a;min-height:1em}
-#info{position:absolute;top:10px;right:10px;bottom:10px;width:min(46vw,780px);z-index:20;background:rgba(14,14,18,.94);border:1px solid #444;border-radius:8px;padding:8px 10px;overflow:auto;display:none}
+#info{position:absolute;top:10px;right:10px;bottom:10px;width:min(74vw,1180px);z-index:20;background:rgba(14,14,18,.94);border:1px solid #444;border-radius:8px;padding:8px 10px;overflow:auto;display:none}
 #info img{width:100%;display:block;background:#fff;border-radius:4px;margin-top:6px} #info .x{float:right;cursor:pointer;color:#fff;font-size:16px;padding:0 4px}
 #info .meta{font-family:Menlo,monospace;font-size:12px;color:#ddd} .mk.sel{box-shadow:0 0 0 3px #fff}
 </style></head><body>
@@ -23,7 +23,6 @@ html,body{margin:0;height:100%;background:#000;font:13px/1.4 -apple-system,Helve
 <button type="submit">enter</button><div id="gerr"></div></form></div>
 <div id="v"></div>
 <div id="panel"><b>Abell 3128 · Roman WFI · program 1061</b><br>
-<a href="products.html" style="color:#7fb2ff">high-z candidates: stamps, SED fit, P(z) &rarr;</a><br>
 Layer: <select id="layer"></select><br>
 <div id="mks"></div>
 Go to RA Dec: <input id="goto" size="20" placeholder="52.66 -52.55"> <button id="gobtn">go</button>
@@ -93,10 +92,10 @@ function goTo(ra, dec, zoomPx) { const it = viewer.world.getItemAt(0); if (!it) 
 function redraw() { viewer.clearOverlays(); list.innerHTML = ""; const it = viewer.world.getItemAt(0); if (!it) return;
   Object.keys(MARKERS).forEach((k, i) => { if (!shown[k]) return; MARKERS[k].forEach(m => { const p = sky2pix(LAYERS[cur].wcs, m[0], m[1]);
     const el = document.createElement("div"); el.className = "mk"; el.style.borderColor = COLORS[i]; el.title = m[2] + `  (${m[0].toFixed(5)}, ${m[1].toFixed(5)})`;
-    if (m[3]) { el.style.cursor = "pointer"; new OpenSeadragon.MouseTracker({element: el, clickHandler: () => showInfo(m, el)}); }
+    el.style.cursor = "pointer"; new OpenSeadragon.MouseTracker({element: el, clickHandler: () => m[3] ? showInfo(m, el) : openNearest(m[0], m[1])});
     viewer.addOverlay({element: el, location: it.imageToViewportCoordinates(p[0], p[1])});
     const row = document.createElement("div"); row.style.color = COLORS[i]; row.textContent = `${m[2]}  ${m[0].toFixed(5)} ${m[1].toFixed(5)}`;
-    row.onclick = () => { goTo(m[0], m[1], 2); if (m[3]) showInfo(m, el); }; list.appendChild(row); }); }); }
+    row.onclick = () => { goTo(m[0], m[1], 2); if (m[3]) showInfo(m, el); else openNearest(m[0], m[1]); }; list.appendChild(row); }); }); }
 let showInfo = function (m, el) { document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); if (el) el.classList.add("sel");
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">${m[2]}</b><br>RA ${m[0].toFixed(6)}  Dec ${m[1].toFixed(6)}<br>${m[4] || ""}`;
   document.getElementById("infoimg").src = m[3]; document.getElementById("infolink").href = m[3]; document.getElementById("info").style.display = "block"; }
@@ -200,22 +199,27 @@ async function drawStamp(cv, b, ra, dec, tok) {
   c.strokeStyle = "#ff4d4d"; c.lineWidth = 2; const g = S / 2, a = S * 0.07, bb = S * 0.17;
   [[g - bb, g, g - a, g], [g + a, g, g + bb, g], [g, g - bb, g, g - a], [g, g + a, g, g + bb]].forEach(L => { c.beginPath(); c.moveTo(L[0], L[1]); c.lineTo(L[2], L[3]); c.stroke(); });
   const fw = STAMP_FWHM[b]; if (fw) { const r = 0.5 * fw * S / (n * 0.11 * (m.bin || 1)); c.lineWidth = 1.5;
-    c.beginPath(); c.arc(S - Math.max(r, 2) - 6, Math.max(r, 2) + 6, Math.max(r, 1), 0, 2 * Math.PI); c.stroke(); } }
+    c.beginPath(); c.arc(S - Math.max(r, 2) - 6, Math.max(r, 2) + 6, Math.max(r, 1), 0, 2 * Math.PI);
+    c.fillStyle = "rgba(255,77,77,0.35)"; c.fill(); c.strokeStyle = "#ff4d4d"; c.stroke(); } }   // PSF: red shaded disk + solid red edge (user Dec 9)
 function stampsHTML() { return SMETA ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:6px">` +
   STAMP_BANDS.filter(([b]) => b in SMETA).map(([b, l]) => `<div style="text-align:center;font:bold 12px Helvetica;color:${b === "BLUE" ? "#7fb3ff" : "#ddd"};${b === "BLUE" ? "grid-column:2" : ""}">${l}<canvas class="stamp" data-b="${b}" width="220" height="220" style="width:100%;display:block;border-radius:3px"></canvas></div>`).join("") +
-  `</div><div style="font:11px Helvetica;color:#aaa;margin:-2px 0 6px">6" × 6" stamps, asinh stretch from −2σ of the sky; background-subtracted common 0.11" grid; red circle (top right) = PSF FWHM</div>` : ""; }
+  `</div><div style="font:11px Helvetica;color:#aaa;margin:-2px 0 6px">6" × 6" stamps, asinh stretch from −2σ of the sky; background-subtracted common 0.11" grid; red disk (top right) = PSF FWHM</div>` : ""; }
 function drawStamps(ra, dec) { const tok = ++stampToken; document.querySelectorAll("#infoplot canvas.stamp").forEach(cv => drawStamp(cv, cv.dataset.b, ra, dec, tok)); }
 function showSource(r) {
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">id ${r[0]}</b> &nbsp; RA ${r[1].toFixed(6)} Dec ${r[2].toFixed(6)}<br>` +
     `z = ${fmt(r[3], 2)} (68%: ${fmt(r[4], 2)}–${fmt(r[5], 2)}) · χ² ${fmt(r[7], 1)} · low-z z = ${fmt(r[8], 2)} χ² ${fmt(r[9], 1)} · M_UV ${fmt(r[6], 1)}<br>` +
-    `r50 ${fmt(r[10], 2)}" · CLASS_STAR ${fmt(r[11], 2)} · F158 ${r[12][10] > 0 ? (31.4 - 2.5 * Math.log10(r[12][10])).toFixed(2) : "–"}` + (r[19] ? `<br><span style="color:#ffb74d">⚠ single-pixel artifact: flux concentrated in one native pixel (${fmt(r[20], 2)}× the stellar limit); photo-z not reliable</span>` : "");
-  const tokS = ++sedToken; document.getElementById("infoplot").innerHTML = stampsHTML() + `<div id="sedbox">${sedSVG(r, [])}</div>` + pzSVG(r); drawStamps(r[1], r[2]);
+    `r50 ${fmt(r[10], 2)}" · CLASS_STAR ${fmt(r[11], 2)} · F158 ${r[12][10] > 0 ? (31.4 - 2.5 * Math.log10(r[12][10])).toFixed(2) : "–"}` + (r[21] !== undefined ? `<br>β ${r[21] === null ? "—" : fmt(r[21], 2) + " ± " + fmt(r[22], 2) + " (" + r[23] + ")" + (r[24] ? " · poor photo-z fit" : "")}` : "") +
+    (r[19] ? `<br><span style="color:#ffb74d">⚠ flagged as problematic: ${[(r[25] & 1) ? "seen in Roman only, not in Euclid H (likely detector artifact)" : "", (r[25] & 2) ? "single-band spike (likely hot pixel / cosmic ray)" : ""].filter(Boolean).join("; ") || "artifact"}; photo-z not reliable</span>` : "");
+  const tokS = ++sedToken; document.getElementById("infoplot").innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px;align-items:start;margin-top:6px">` +
+    `<div style="max-width:430px">${stampsHTML()}</div><div><div id="sedbox">${sedSVG(r, [])}</div>${pzSVG(r)}</div></div>`; drawStamps(r[1], r[2]);
   modelCurves(r).then(cv => { if (tokS === sedToken && cv.length) document.getElementById("sedbox").innerHTML = sedSVG(r, cv); });
   document.getElementById("infoimg").style.display = "none"; document.getElementById("infolink").style.display = "none";
   document.getElementById("info").style.display = "block"; }
 const _showInfo = showInfo;
 showInfo = function (m, el) { document.getElementById("infoplot").innerHTML = ""; document.getElementById("infoimg").style.display = "block";
   document.getElementById("infolink").style.display = "inline"; _showInfo(m, el); ring(m[0], m[1]); };
+// v3 candidates have no PNG page: a marker click opens the catalog source at that position (regular panel)
+async function openNearest(ra, dec) { const r = await nearestSource(ra, dec, 0.5); if (r) { showSource(r); ring(r[1], r[2]); } }
 viewer.addHandler("canvas-click", async e => { if (!e.quick) return; const it = viewer.world.getItemAt(0); if (!it) return;
   const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)), s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
   const r = await nearestSource(s[0], s[1], 1.0);
@@ -228,19 +232,19 @@ viewer.addHandler("canvas-click", async e => { if (!e.quick) return; const it = 
 // ---- all sources overlay: canvas over the viewer, sources of the cat/ cells in view, coloured by z ----
 const ZCOL = [[2, "#c8c8c8"], [4, "#4fc3f7"], [6, "#69f0ae"], [7, "#ffd54f"], [99, "#ff5252"]];
 const zcol = z => z === null ? "#888" : ZCOL.find(c => z < c[0])[1], zbin = z => ZCOL.findIndex(c => z < c[0]); const ZON = ZCOL.map(() => true);
-let showAll = true, showArt = false, allPending = false; const CELLDATA = {};
+let showAll = true, showArt = true, allPending = false; const CELLDATA = {};
 const allCv = document.createElement("canvas"); allCv.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:3";
 viewer.container.appendChild(allCv);
 const allNote = document.createElement("div"); allNote.style.cssText = "position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:4;background:rgba(0,0,0,.65);color:#ddd;font:12px Menlo,monospace;padding:3px 8px;border-radius:5px;pointer-events:none;display:none";
 allNote.textContent = "zoom in to see all catalog sources"; viewer.container.appendChild(allNote);
 (() => { const lab = document.createElement("label");
-  lab.innerHTML = `<label><input type="checkbox" checked id="allchk"> all sources (318,462) by photo-z</label> <span id="allcount" style="color:#aaa"></span><br>` +
+  lab.innerHTML = `<label><input type="checkbox" checked id="allchk"> all sources (412,044) by photo-z</label> <span id="allcount" style="color:#aaa"></span><br>` +
     `<span style="margin-left:18px"></span>` + ZCOL.map((c, i) => `<span class="zchip" data-i="${i}" style="cursor:pointer;user-select:none;margin-right:6px"><span style="color:${c[1]}">●</span>${i ? ZCOL[i - 1][0] : 0}${c[0] < 99 ? "–" + c[0] : "+"}</span>`).join("") +
-    `<br><label style="margin-left:18px"><input type="checkbox" id="artchk"> show single-pixel artifacts (<span style="color:#9e9e9e">✕</span>)</label><br><span style="margin-left:18px">z from <input id="zmin" type="number" step="0.1" value="0" style="width:4em"> to <input id="zmax" type="number" step="0.1" value="15" style="width:4em"></span><br>`;
+    `<br><label style="margin-left:18px"><input type="checkbox" id="artchk"> hide flagged sources (<span style="color:#9e9e9e">✕</span> = problematic)</label><br><span style="margin-left:18px">z from <input id="zmin" type="number" step="0.1" value="0" style="width:4em"> to <input id="zmax" type="number" step="0.1" value="15" style="width:4em"></span><br>`;
   const box = document.createElement("div"); box.innerHTML = lab.innerHTML; document.getElementById("mks").prepend(box);
   document.getElementById("allchk").onchange = e => { showAll = e.target.checked; drawAll(); };
   box.querySelectorAll(".zchip").forEach(ch => ch.onclick = () => { const i = +ch.dataset.i; ZON[i] = !ZON[i]; ch.style.opacity = ZON[i] ? 1 : 0.3; ch.style.textDecoration = ZON[i] ? "none" : "line-through"; drawAll(); });
-  ["zmin", "zmax"].forEach(id => document.getElementById(id).oninput = drawAll); document.getElementById("artchk").onchange = e => { showArt = e.target.checked; drawAll(); }; })();
+  ["zmin", "zmax"].forEach(id => document.getElementById(id).oninput = drawAll); document.getElementById("artchk").onchange = e => { showArt = !e.target.checked; drawAll(); }; })();
 function drawAll() {
   const W = viewer.container.clientWidth, H = viewer.container.clientHeight, dpr = window.devicePixelRatio || 1;
   if (allCv.width !== W * dpr || allCv.height !== H * dpr) { allCv.width = W * dpr; allCv.height = H * dpr; allCv.style.width = W + "px"; allCv.style.height = H + "px"; }

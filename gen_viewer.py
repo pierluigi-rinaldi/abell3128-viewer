@@ -27,6 +27,7 @@ def dzi(name):
 PUBLISH = ["roman_bs"]   # only the Roman layer (user Dec 9: Euclid layers removed to save space; tiles kept on texel in viewer/)
 SHOW_MARKERS = False           # F062 dropout / LRD markers off for now (user Dec 8)
 import os
+import numpy as np
 layers = []
 def grid_wcs():   # common Euclid x Roman grid (euclid_overlap/raw/grid_header.fits): Roman tangent plane, 0.055" native binned 2x2
     h = fits.getheader(f"{R}/euclid_overlap/raw/F158_idx.fits"); w = WCS(h).celestial
@@ -46,16 +47,16 @@ if SHOW_MARKERS:
     l = Table.read(f"{R}/photoz/lrd_candidates_tight.fits"); mk[f"LRD candidates ({len(l)})"] = [[float(r), float(s), f"id {i} z={z:.2f}"] for r, s, i, z in zip(l["ra"], l["dec"], l["id"], l["z_best"])]
   except Exception as e:
     print("no LRD table", e)
-# clickable high-z candidates with inspection pages (products_v1/pages, made by make_pages_v1.sh); on by default
+# high-z candidates, v3 (486 robust): markers only; a click opens the regular source panel (v1 PNG pages do not match v3 ids)
 mk_on = []
 try:
-  hz = Table.read(f"{R}/photoz_v1/highz_robust_v2.fits"); key = f"high-z candidates ({len(hz)})"
-  mk[key] = [[float(r["ra"]), float(r["dec"]), f"id {int(r['id'])}  z={float(r['z_best']):.2f}", f"pages/id{int(r['id'])}.png",
-              f"z68 {float(r['z_l68']):.2f}–{float(r['z_u68']):.2f} · F158 {float(r['m158']):.2f} · M_UV {float(r['M_UV']):.1f} · Δχ² {float(r['delta_chi2']):.1f}"
-              + (" · compact" if r["compact"] else "") + (" · BD-like" if r["bd_flag"] else "")]
-             for r in hz if os.path.exists(f"{R}/products_v1/pages/id{int(r['id'])}.png")]
+  hz = Table.read(f"{R}/v3/photoz/highz_robust_v2.fits"); U = Table.read(f"{R}/v3/photoz/uv_props_v3.fits")
+  muv = dict(zip(np.asarray(U["id"]).astype(int), np.asarray(U["M_UV"], float))); key = f"high-z candidates ({len(hz)})"
+  mk[key] = [[float(r["ra"]), float(r["dec"]), f"id {int(r['id'])}  z={float(r['z_best']):.2f}", None,
+              f"z68 {float(r['z_l68']):.2f}–{float(r['z_u68']):.2f} · Δχ² {float(r['delta_chi2']):.1f}" + (f" · M_UV {muv[int(r['id'])]:.1f}" if np.isfinite(muv.get(int(r['id']), np.nan)) else "")]
+             for r in hz]
   mk_on.append(key)
 except Exception as e:
-  print("no high-z candidate pages", e)
+  print("no high-z candidates", e)
 html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk)).replace("__MARKERS_ON__", json.dumps(mk_on)).replace("__AUTH__", open(f"{R}/viewer_auth.sha256").read().strip())
 open(f"{R}/viewer/index.html", "w").write(html); print("layers", [x["name"] for x in layers], "markers", {k: len(v) for k, v in mk.items()})
