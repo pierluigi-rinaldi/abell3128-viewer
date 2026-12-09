@@ -154,11 +154,35 @@ function pzSVG(r) {
   for (let z = 0; z <= 15; z += 3) s += `<line x1="${X(z)}" x2="${X(z)}" y1="${H - B}" y2="${H - B - 6}" stroke="#000" stroke-width="2"/><text x="${X(z)}" y="${H - B + 15}" text-anchor="middle">${z}</text>`;
   if (r[3] !== null) s += `<line x1="${X(r[3])}" x2="${X(r[3])}" y1="${T}" y2="${H - B}" stroke="#000" stroke-width="2" stroke-dasharray="5,4"/>`;
   return s + `<text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle">z</text><text transform="translate(16,${(H - B + T) / 2}) rotate(-90)" text-anchor="middle">P(z)</text></svg>`; }
+
+// ---- per-band stamps from 8-bit tiles on the common 0.11" grid ----
+const STAMP_BANDS = [["VIS", "VIS"], ["F062", "F062"], ["F106", "F106"], ["NIR-Y", "Y"], ["NIR-J", "J"], ["F146", "F146"], ["F158", "F158"], ["NIR-H", "H"], ["F213", "F213"]];
+let SMETA = null; const TIMG = {}; let stampToken = 0;
+fetch("stamps/index.json").then(r => r.json()).then(m => { SMETA = m; }).catch(() => {});
+function tileImg(b, tx, ty) { const k = `${b}/${tx}_${ty}`; if (!(k in TIMG)) TIMG[k] = new Promise(res => { const im = new Image();
+  im.onload = () => res(im); im.onerror = () => res(null); im.src = `stamps/${k}.webp`; }); return TIMG[k]; }
+async function drawStamp(cv, b, ra, dec, tok) {
+  const m = SMETA[b], T = m.tile, half = Math.round(27 / (m.bin || 1)), n = 2 * half + 1, p = sky2pix(m.wcs, ra, dec);
+  const x0 = Math.round(p[0]) - half, y0 = Math.round(p[1]) - half, off = document.createElement("canvas"); off.width = off.height = n;
+  const o = off.getContext("2d"); o.fillStyle = "#000"; o.fillRect(0, 0, n, n); let any = false;
+  for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + n - 1) / T); ty++) for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + n - 1) / T); tx++) {
+    if (tx < 0 || ty < 0) continue; const im = await tileImg(b, tx, ty); if (!im) continue; any = true;
+    const ix0 = Math.max(x0, tx * T), iy0 = Math.max(y0, ty * T), ix1 = Math.min(x0 + n, (tx + 1) * T), iy1 = Math.min(y0 + n, (ty + 1) * T);
+    o.drawImage(im, ix0 - tx * T, iy0 - ty * T, ix1 - ix0, iy1 - iy0, ix0 - x0, iy0 - y0, ix1 - ix0, iy1 - iy0); }
+  if (tok !== stampToken) return;
+  const c = cv.getContext("2d"), S = cv.width; c.imageSmoothingEnabled = false; c.drawImage(off, 0, 0, S, S);
+  if (!any) { c.fillStyle = "#888"; c.font = "bold 12px Helvetica"; c.textAlign = "center"; c.fillText("no data", S / 2, S / 2 + 4); return; }
+  c.strokeStyle = "#ff4d4d"; c.lineWidth = 2; const g = S / 2, a = S * 0.07, bb = S * 0.17;
+  [[g - bb, g, g - a, g], [g + a, g, g + bb, g], [g, g - bb, g, g - a], [g, g + a, g, g + bb]].forEach(L => { c.beginPath(); c.moveTo(L[0], L[1]); c.lineTo(L[2], L[3]); c.stroke(); }); }
+function stampsHTML() { return SMETA ? `<div style="display:grid;grid-template-columns:repeat(9,1fr);gap:3px;margin-bottom:6px">` +
+  STAMP_BANDS.filter(([b]) => b in SMETA).map(([b, l]) => `<div style="text-align:center;font:bold 11px Helvetica;color:#ddd">${l}<canvas class="stamp" data-b="${b}" width="110" height="110" style="width:100%;display:block;border-radius:3px"></canvas></div>`).join("") +
+  `</div><div style="font:11px Helvetica;color:#aaa;margin:-2px 0 6px">6" × 6" stamps, asinh stretch from −2σ of the sky; background-subtracted common 0.11" grid</div>` : ""; }
+function drawStamps(ra, dec) { const tok = ++stampToken; document.querySelectorAll("#infoplot canvas.stamp").forEach(cv => drawStamp(cv, cv.dataset.b, ra, dec, tok)); }
 function showSource(r) {
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">id ${r[0]}</b> &nbsp; RA ${r[1].toFixed(6)} Dec ${r[2].toFixed(6)}<br>` +
     `z = ${fmt(r[3], 2)} (68%: ${fmt(r[4], 2)}–${fmt(r[5], 2)}) · χ² ${fmt(r[7], 1)} · low-z z = ${fmt(r[8], 2)} χ² ${fmt(r[9], 1)} · M_UV ${fmt(r[6], 1)}<br>` +
     `r50 ${fmt(r[10], 2)}" · CLASS_STAR ${fmt(r[11], 2)} · F158 ${r[12][10] > 0 ? (31.4 - 2.5 * Math.log10(r[12][10])).toFixed(2) : "–"}`;
-  document.getElementById("infoplot").innerHTML = sedSVG(r) + pzSVG(r);
+  document.getElementById("infoplot").innerHTML = stampsHTML() + sedSVG(r) + pzSVG(r); drawStamps(r[1], r[2]);
   document.getElementById("infoimg").style.display = "none"; document.getElementById("infolink").style.display = "none";
   document.getElementById("info").style.display = "block"; }
 const _showInfo = showInfo;
