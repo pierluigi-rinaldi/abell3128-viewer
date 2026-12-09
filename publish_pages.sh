@@ -15,7 +15,9 @@ PRODUCTS=${PRODUCTS:-/net/texel/data/users/rinaldi/roman_test/products_v1}
 if [ -f "$PRODUCTS/products.html" ]; then cp "$PRODUCTS/products.html" "$TMP/"; cp -r "$PRODUCTS/pages" "$TMP/"; fi
 if [ -f "$PRODUCTS/cat/meta.json" ]; then cp -r "$PRODUCTS/cat" "$TMP/"; rm -f "$TMP/cat/"*.log; fi
 if [ -f "$PRODUCTS/tmpl/meta.json" ]; then cp -r "$PRODUCTS/tmpl" "$TMP/"; fi
-if [ -f "$PRODUCTS/stamps/index.json" ]; then mkdir -p "$TMP/stamps"; cp "$PRODUCTS/stamps/index.json" "$TMP/stamps/"; for d in "$PRODUCTS"/stamps/*/; do cp -r "$d" "$TMP/stamps/"; done; fi
+# stamp tiles: own setting, so a rebuild never silently falls back to an older set (Dec 9: products_v3/stamps, aligned, with BLUE)
+STAMPS=${PRODUCTS_STAMPS:-/net/texel/data/users/rinaldi/roman_test/products_v3/stamps}
+if [ -f "$STAMPS/index.json" ]; then mkdir -p "$TMP/stamps"; cp "$STAMPS/index.json" "$TMP/stamps/"; for d in "$STAMPS"/*/; do cp -r "$d" "$TMP/stamps/"; done; echo "stamps from $STAMPS"; else echo "WARNING: no stamps at $STAMPS"; fi
 touch "$TMP/.nojekyll"                                      # serve as-is, skip the Jekyll build
 cd "$TMP"
 git init -q
