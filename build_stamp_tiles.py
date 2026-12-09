@@ -2,19 +2,21 @@
 Only tiles inside the Roman F146|F158 footprint (where the catalog is). NISP Y/J/H binned 2x2 (0.22"; PSF ~0.5").
 Tile T x T px (in the band's own pixels), row 0 = top of the sky image (FITS flipped). Stretch in units of the sky NMAD s:
 u = asinh((v/s + 2)/4) / asinh(62/4): -2s -> 0, ~+60s -> 255; NaN -> 0.
-Usage: build_stamp_tiles.py BAND [quality]   Output: products_v1/stamps/<band>/<tx>_<ty>.webp + <band>.json"""
+Usage: [SRC=bkgsub_v3] [PROD=products_v3] build_stamp_tiles.py BAND [quality]   Output: <PROD>/stamps/<band>/<tx>_<ty>.webp + <band>.json
+BAND=BLUE reads euclid_overlap/stack/BLUE_snr.fits (<=J stack as S/N = sum(w f)/sqrt(sum w), uniform noise; unbinned)."""
 import sys, os, json, numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 from PIL import Image
 R = "/net/texel/data/users/rinaldi/roman_test"; B = sys.argv[1]; Q = int(sys.argv[2]) if len(sys.argv) > 2 else 40; T = 512
 BIN = 2 if B.startswith("NIR") else 1
-O = f"{R}/products_v1/stamps/{B}"; os.makedirs(O, exist_ok=True)
-h = fits.open(f"{R}/euclid_overlap/bkgsub/{B}_sci.fits", memmap=True); d = h[0].data; NY, NX = d.shape
+SRC = os.environ.get("SRC", "bkgsub"); PROD = os.environ.get("PROD", "products_v1")
+O = f"{R}/{PROD}/stamps/{B}"; os.makedirs(O, exist_ok=True)
+h = fits.open(f"{R}/euclid_overlap/stack/BLUE_snr.fits" if B == "BLUE" else f"{R}/euclid_overlap/{SRC}/{B}_sci.fits", memmap=True); d = h[0].data; NY, NX = d.shape
 # footprint mask per 512-px full-res tile (flipped rows, row 0 = top), from F146|F158 sampled every 16 px
 foot = np.zeros((-(-NY // 512), -(-NX // 512)), bool)
 for fb in ("F146", "F158"):
-    s = np.asarray(fits.open(f"{R}/euclid_overlap/bkgsub/{fb}_sci.fits", memmap=True)[0].data[::-1][::16, ::16])
+    s = np.asarray(fits.open(f"{R}/euclid_overlap/{SRC}/{fb}_sci.fits", memmap=True)[0].data[::-1][::16, ::16])
     g = np.isfinite(s) & (s != 0); k = 32; gg = np.zeros((foot.shape[0] * k, foot.shape[1] * k), bool); gg[:g.shape[0], :g.shape[1]] = g
     foot |= gg.reshape(foot.shape[0], k, foot.shape[1], k).any(axis=(1, 3))
 rng = np.random.default_rng(1); ys = rng.integers(0, NY, 400); samp = np.concatenate([d[y, ::7] for y in ys]); samp = samp[np.isfinite(samp) & (samp != 0)]
@@ -41,5 +43,5 @@ for ty in range(-(-ny // T)):
 w = WCS(h[0].header).celestial
 json.dump({"band": B, "tile": T, "nx": nx, "ny": ny, "sigma": float(s), "quality": Q, "bin": BIN,
            "wcs": {"crval": list(map(float, w.wcs.crval)), "cd": w.pixel_scale_matrix.tolist(), "crpix": list(map(float, w.wcs.crpix)), "bin": BIN, "ny": ny}},
-          open(f"{R}/products_v1/stamps/{B}.json", "w"))
+          open(f"{R}/{PROD}/stamps/{B}.json", "w"))
 print(f"{B} DONE tiles {nt} size {tot/1e6:.0f} MB sigma {s:.5f}", flush=True)

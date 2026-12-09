@@ -1,6 +1,6 @@
 import json, glob, os, sys
 from astropy.wcs import WCS
-R = "/net/texel/data/users/rinaldi/roman_test/products_v1/stamps"
+import os; R = "/net/texel/data/users/rinaldi/roman_test/" + os.environ.get("PROD", "products_v1") + "/stamps"
 idx = {os.path.basename(f)[:-5]: json.load(open(f)) for f in sorted(glob.glob(f"{R}/*.json")) if not f.endswith("index.json")}
 json.dump(idx, open(f"{R}/index.json", "w")); print("bands", list(idx))
 ra, dec = 52.436052, -52.8196   # list the tiles around a test source
