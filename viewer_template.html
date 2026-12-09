@@ -29,7 +29,7 @@ Layer: <select id="layer"></select><br>
 Go to RA Dec: <input id="goto" size="20" placeholder="52.66 -52.55"> <button id="gobtn">go</button>
 <div id="list"></div></div>
 <div id="coord">RA, Dec</div>
-<div id="info"><span class="x" id="infox">✕</span><div class="meta" id="infometa"></div><a id="infolink" target="_blank">open full size</a><img id="infoimg"></div>
+<div id="info"><button id="infox" style="float:right;background:#c33;color:#fff;border:0;border-radius:5px;padding:4px 10px;font-weight:bold;cursor:pointer">✕ close</button><div class="meta" id="infometa"></div><a id="infolink" target="_blank">open full size</a><img id="infoimg"></div>
 <script>
 const LAYERS = __LAYERS__, MARKERS = __MARKERS__, MARKERS_ON = __MARKERS_ON__, COLORS = ["#ff4fd8", "#ffd23f", "#4fffb0", "#7fb2ff"];
 const d2r = Math.PI / 180;
@@ -100,6 +100,7 @@ function redraw() { viewer.clearOverlays(); list.innerHTML = ""; const it = view
 function showInfo(m, el) { document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); if (el) el.classList.add("sel");
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">${m[2]}</b><br>RA ${m[0].toFixed(6)}  Dec ${m[1].toFixed(6)}<br>${m[4] || ""}`;
   document.getElementById("infoimg").src = m[3]; document.getElementById("infolink").href = m[3]; document.getElementById("info").style.display = "block"; }
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("infox").click(); });
 document.getElementById("infox").onclick = () => { document.getElementById("info").style.display = "none"; document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); };
 // click on the map: nearest shown source with a page within 1.5"
 viewer.addHandler("canvas-click", e => { if (!e.quick) return; const it = viewer.world.getItemAt(0); if (!it) return;
