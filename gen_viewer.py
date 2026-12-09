@@ -23,8 +23,8 @@ drop = layer_wcs(sorted(glob.glob(f"{D}/F062/*_coadd.fits")), 1)
 def dzi(name):
     import re; t = open(f"{R}/viewer/{name}.dzi").read()
     W = int(re.search(r'Width="(\d+)"', t).group(1)); H = int(re.search(r'Height="(\d+)"', t).group(1))
-    return {"Image": {"xmlns": "http://schemas.microsoft.com/deepzoom/2008", "Url": f"{name}_files/", "Format": "jpg", "Overlap": "1", "TileSize": "512", "Size": {"Width": str(W), "Height": str(H)}}}
-PUBLISH = ["roman_bs", "euclid", "euclid_roman", "press"]   # new Euclid x Roman layers first (masked bkg-sub, Gaia-aligned Roman); old full field kept
+    return {"Image": {"xmlns": "http://schemas.microsoft.com/deepzoom/2008", "Url": f"{name}_files/", "Format": re.search(r'Format="(\w+)"', t).group(1), "Overlap": "1", "TileSize": "512", "Size": {"Width": str(W), "Height": str(H)}}}
+PUBLISH = ["roman_bs", "euclid", "euclid_roman"]   # new Euclid x Roman layers (WebP); old "press" layer left out to stay under the 1 GB Pages limit (Dec 9)
 SHOW_MARKERS = False           # F062 dropout / LRD markers off for now (user Dec 8)
 import os
 layers = []
