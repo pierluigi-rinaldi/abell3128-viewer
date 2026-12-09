@@ -119,7 +119,17 @@ function ring(ra, dec) { const it = viewer.world.getItemAt(0); if (!it) return; 
   const p = sky2pix(LAYERS[cur].wcs, ra, dec); viewer.addOverlay({element: selEl, location: it.imageToViewportCoordinates(p[0], p[1])}); }
 const BCOL = b => /^F\d/.test(b) ? "#ff5a5a" : (["VIS", "Y", "J", "H"].includes(b) ? "#c08bff" : "#7fc4ff");
 const fmt = (x, d) => x === null || x === undefined ? "–" : x.toFixed(d);
-function sedSVG(r) {
+
+// ---- model spectra: templates at z (tmpl/z<k>.bin, Float32 [ntempl x nlam]) x sparse coefficients ----
+let TMETA = null, sedToken = 0; const TZ = {};
+fetch("tmpl/meta.json").then(r => r.json()).then(m => { TMETA = m; }).catch(() => {});
+function loadZ(k) { if (!(k in TZ)) TZ[k] = fetch(`tmpl/z${k}.bin`).then(r => r.ok ? r.arrayBuffer() : null).then(b => b ? new Float32Array(b) : null).catch(() => null); return TZ[k]; }
+async function modelFlux(cs, z) { if (!TMETA || !cs || !cs.length || z === null || z < 0) return null;
+  const A = await loadZ(Math.min(TMETA.nz - 1, Math.round(z / TMETA.dz))); if (!A) return null; const NL = TMETA.lam.length, f = new Array(NL).fill(0);
+  for (let q = 0; q < cs.length; q += 2) { const o = cs[q] * NL, c = cs[q + 1]; for (let j = 0; j < NL; j++) f[j] += c * A[o + j]; } return f; }
+async function modelCurves(r) { const out = [], b = await modelFlux(r[17], r[3]), l = await modelFlux(r[18], r[8]);
+  if (l) out.push({f: l, c: "#f39c12", w: 2}); if (b) out.push({f: b, c: "#555", w: 2.6}); return out; }
+function sedSVG(r, curves) {
   const W = 560, H = 300, L = 50, Rr = 12, T = 12, B = 38, lam = META.pivot, bands = META.bands, f = r[12], e = r[13], mo = r[14], ml = r[15];
   const mag = x => 31.4 - 2.5 * Math.log10(x), ys = [], det = [], lim = [];
   bands.forEach((b, i) => { if (e[i] === null || !(e[i] > 0)) return;
@@ -135,6 +145,10 @@ function sedSVG(r) {
   [0.5, 1, 2, 4].forEach(t => { const x = X(t); s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B - 7}" stroke="#000" stroke-width="2"/><text x="${x}" y="${H - B + 15}" text-anchor="middle">${t}</text>`; });
   for (let m = Math.ceil(lo); m <= hi; m++) { const y = Y(m); s += `<line x1="${L}" x2="${L + 7}" y1="${y}" y2="${y}" stroke="#000" stroke-width="2"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${m}</text>`; }
   s += `<text x="${(W + L) / 2}" y="${H - 6}" text-anchor="middle">observed wavelength [µm]</text><text transform="translate(13,${(H - B + T) / 2}) rotate(-90)" text-anchor="middle">AB mag</text>`;
+  s += `<clipPath id="sedclip"><rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - B}"/></clipPath>`;
+  (curves || []).forEach(cv => { let d = "", pen = false; cv.f.forEach((v, j) => { const lj = TMETA.lam[j];
+      if (v > 0 && lj >= 0.4 && lj <= 5.5) { d += `${pen ? "L" : "M"}${X(lj).toFixed(1)},${Y(mag(v)).toFixed(1)} `; pen = true; } else pen = false; });
+    s += `<path d="${d}" fill="none" stroke="${cv.c}" stroke-width="${cv.w}" stroke-linejoin="round" opacity="0.9" clip-path="url(#sedclip)"/>`; });
   [[ml, "#f39c12"], [mo, "#555"]].forEach(([a, c]) => a.forEach((v, i) => { if (v !== null && v > 0) { const x = X(lam[i]), y = Y(mag(v));
     s += `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="none" stroke="${c}" stroke-width="2.2"><title>${bands[i]} model ${mag(v).toFixed(2)}</title></rect>`; } }));
   lim.forEach(([i, m]) => { const x = X(lam[i]), y = Y(m), c = BCOL(bands[i]);
@@ -182,7 +196,8 @@ function showSource(r) {
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">id ${r[0]}</b> &nbsp; RA ${r[1].toFixed(6)} Dec ${r[2].toFixed(6)}<br>` +
     `z = ${fmt(r[3], 2)} (68%: ${fmt(r[4], 2)}–${fmt(r[5], 2)}) · χ² ${fmt(r[7], 1)} · low-z z = ${fmt(r[8], 2)} χ² ${fmt(r[9], 1)} · M_UV ${fmt(r[6], 1)}<br>` +
     `r50 ${fmt(r[10], 2)}" · CLASS_STAR ${fmt(r[11], 2)} · F158 ${r[12][10] > 0 ? (31.4 - 2.5 * Math.log10(r[12][10])).toFixed(2) : "–"}`;
-  document.getElementById("infoplot").innerHTML = stampsHTML() + sedSVG(r) + pzSVG(r); drawStamps(r[1], r[2]);
+  const tokS = ++sedToken; document.getElementById("infoplot").innerHTML = stampsHTML() + `<div id="sedbox">${sedSVG(r, [])}</div>` + pzSVG(r); drawStamps(r[1], r[2]);
+  modelCurves(r).then(cv => { if (tokS === sedToken && cv.length) document.getElementById("sedbox").innerHTML = sedSVG(r, cv); });
   document.getElementById("infoimg").style.display = "none"; document.getElementById("infolink").style.display = "none";
   document.getElementById("info").style.display = "block"; }
 const _showInfo = showInfo;
