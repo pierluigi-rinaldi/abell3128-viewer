@@ -11,7 +11,7 @@ cp "$VIEWER/index.html" "$TMP/"
 # only the tile pyramids that index.html references ("Url": "<name>_files/"); .dzi/.log not needed
 for n in $(grep -o "\"Url\": \"[A-Za-z0-9_-]*_files/\"" "$VIEWER/index.html" | sed "s/.*\"\\([A-Za-z0-9_-]*_files\\)\/\"/\\1/" | sort -u); do cp -r "$VIEWER/$n" "$TMP/"; done
 # candidate inspection pages (products.html + pages/), always included when built, so any publish keeps them
-PRODUCTS=${PRODUCTS:-/net/texel/data/users/rinaldi/roman_test/products_v1}
+PRODUCTS=${PRODUCTS:-/net/texel/data/users/rinaldi/roman_test/products_v3}   # v3 since Dec 9 (cat, tmpl, stamps; no PNG pages)
 if [ -f "$PRODUCTS/products.html" ]; then cp "$PRODUCTS/products.html" "$TMP/"; cp -r "$PRODUCTS/pages" "$TMP/"; fi
 if [ -f "$PRODUCTS/cat/meta.json" ]; then cp -r "$PRODUCTS/cat" "$TMP/"; rm -f "$TMP/cat/"*.log; fi
 if [ -f "$PRODUCTS/tmpl/meta.json" ]; then cp -r "$PRODUCTS/tmpl" "$TMP/"; fi
