@@ -20,7 +20,7 @@ STAMPS=${PRODUCTS_STAMPS:-/net/texel/data/users/rinaldi/roman_test/products_v3/s
 if [ -f "$STAMPS/index.json" ]; then mkdir -p "$TMP/stamps"; cp "$STAMPS/index.json" "$TMP/stamps/"; for d in "$STAMPS"/*/; do cp -r "$d" "$TMP/stamps/"; done; echo "stamps from $STAMPS"; else echo "WARNING: no stamps at $STAMPS"; fi
 touch "$TMP/.nojekyll"                                      # serve as-is, skip the Jekyll build
 cd "$TMP"
-git init -q
+git init -q; git config gc.auto 0                 # no background auto-gc: it raced the rm -rf of the next build (Dec 9)
 git checkout -q --orphan gh-pages
 git add -A
 git -c user.name="Pierluigi Rinaldi" commit -q -m "Viewer build $(date +%Y-%m-%d)"
