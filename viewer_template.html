@@ -177,6 +177,9 @@ function pzSVG(r) {
 
 // ---- per-band stamps from 8-bit tiles on the common 0.11" grid ----
 const STAMP_BANDS = [["VIS", "VIS"], ["F062", "F062"], ["F106", "F106"], ["NIR-Y", "Y"], ["NIR-J", "J"], ["F146", "F146"], ["F158", "F158"], ["NIR-H", "H"], ["F213", "F213"], ["BLUE", "≤J stack (VIS F062 F106 Y J)"]];
+// PSF FWHM [arcsec] of each stamp image: Gaussian fit to median-stacked Gaia stars on the images the stamps come from
+// (euclid_overlap/stamp_fwhm.py, Dec 9; NISP includes the 2x2 display binning). Drawn as a red circle, diameter = FWHM, top right.
+const STAMP_FWHM = {"VIS": 0.244, "F062": 0.192, "F106": 0.214, "NIR-Y": 0.51, "NIR-J": 0.532, "F146": 0.232, "F158": 0.227, "NIR-H": 0.571, "F213": 0.245, "BLUE": 0.281};
 let SMETA = null; const TIMG = {}; let stampToken = 0;
 fetch("stamps/index.json").then(r => r.json()).then(m => { SMETA = m; }).catch(() => {});
 function tileImg(b, tx, ty) { const k = `${b}/${tx}_${ty}`; if (!(k in TIMG)) TIMG[k] = new Promise(res => { const im = new Image();
@@ -195,10 +198,12 @@ async function drawStamp(cv, b, ra, dec, tok) {
   const c = cv.getContext("2d"), S = cv.width; c.imageSmoothingEnabled = false; c.drawImage(off, 0, 0, S, S);
   if (!any) { c.fillStyle = "#888"; c.font = "bold 16px Helvetica"; c.textAlign = "center"; c.fillText("no data", S / 2, S / 2 + 5); return; }
   c.strokeStyle = "#ff4d4d"; c.lineWidth = 2; const g = S / 2, a = S * 0.07, bb = S * 0.17;
-  [[g - bb, g, g - a, g], [g + a, g, g + bb, g], [g, g - bb, g, g - a], [g, g + a, g, g + bb]].forEach(L => { c.beginPath(); c.moveTo(L[0], L[1]); c.lineTo(L[2], L[3]); c.stroke(); }); }
+  [[g - bb, g, g - a, g], [g + a, g, g + bb, g], [g, g - bb, g, g - a], [g, g + a, g, g + bb]].forEach(L => { c.beginPath(); c.moveTo(L[0], L[1]); c.lineTo(L[2], L[3]); c.stroke(); });
+  const fw = STAMP_FWHM[b]; if (fw) { const r = 0.5 * fw * S / (n * 0.11 * (m.bin || 1)); c.lineWidth = 1.5;
+    c.beginPath(); c.arc(S - Math.max(r, 2) - 6, Math.max(r, 2) + 6, Math.max(r, 1), 0, 2 * Math.PI); c.stroke(); } }
 function stampsHTML() { return SMETA ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:6px">` +
   STAMP_BANDS.filter(([b]) => b in SMETA).map(([b, l]) => `<div style="text-align:center;font:bold 12px Helvetica;color:${b === "BLUE" ? "#7fb3ff" : "#ddd"};${b === "BLUE" ? "grid-column:2" : ""}">${l}<canvas class="stamp" data-b="${b}" width="220" height="220" style="width:100%;display:block;border-radius:3px"></canvas></div>`).join("") +
-  `</div><div style="font:11px Helvetica;color:#aaa;margin:-2px 0 6px">6" × 6" stamps, asinh stretch from −2σ of the sky; background-subtracted common 0.11" grid</div>` : ""; }
+  `</div><div style="font:11px Helvetica;color:#aaa;margin:-2px 0 6px">6" × 6" stamps, asinh stretch from −2σ of the sky; background-subtracted common 0.11" grid; red circle (top right) = PSF FWHM</div>` : ""; }
 function drawStamps(ra, dec) { const tok = ++stampToken; document.querySelectorAll("#infoplot canvas.stamp").forEach(cv => drawStamp(cv, cv.dataset.b, ra, dec, tok)); }
 function showSource(r) {
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">id ${r[0]}</b> &nbsp; RA ${r[1].toFixed(6)} Dec ${r[2].toFixed(6)}<br>` +
