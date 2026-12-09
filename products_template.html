@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Abell 3128 - Roman WFI products (v1)</title>
+<style>
+html,body{margin:0;background:#0d0d10;font:13px/1.45 -apple-system,Helvetica,Arial,sans-serif;color:#ddd}
+main{max-width:1180px;margin:0 auto;padding:18px 22px 60px}
+h1{font-size:20px;color:#fff;margin:4px 0 2px} h2{font-size:15px;color:#fff;margin:26px 0 8px;border-bottom:1px solid #333;padding-bottom:4px}
+a{color:#7fb2ff} .muted{color:#999} code{font-family:Menlo,monospace;font-size:12px;color:#cfe}
+table{border-collapse:collapse;width:100%;font-family:Menlo,monospace;font-size:12px}
+th,td{padding:3px 7px;border-bottom:1px solid #222;text-align:right;white-space:nowrap} th{cursor:pointer;color:#fff;background:#18181d;position:sticky;top:0}
+td.l,th.l{text-align:left} tr:hover td{background:#16161b}
+.flag{color:#ffb25e} #filt{padding:4px 7px;border-radius:5px;border:1px solid #444;background:#111;color:#eee;width:220px}
+#pv{position:fixed;right:14px;top:14px;width:46vw;max-width:760px;display:none;z-index:20;background:#111;border:1px solid #444;border-radius:8px;padding:6px}
+#pv img{width:100%;display:block} #pv .x{float:right;cursor:pointer;color:#fff;padding:0 6px}
+.figs img{max-width:100%;border:1px solid #333;margin:6px 0}
+#gate{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center}
+#gate form{background:rgba(30,30,36,.95);padding:22px 26px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:240px}
+#gate input{padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee} #gate button{padding:6px;border-radius:5px;cursor:pointer}
+#gerr{color:#ff7a7a;min-height:1em}
+</style></head><body>
+<div id="gate"><form id="gform"><b style="color:#fff">Abell 3128 · Roman WFI products</b>
+<input id="gnick" placeholder="nickname" autocomplete="username"><input id="gpass" type="password" placeholder="password" autocomplete="current-password">
+<button type="submit">enter</button><div id="gerr"></div></form></div>
+<main id="main" style="display:none">
+<h1>Abell 3128 · Roman WFI program 1061 · products v1</h1>
+<div class="muted">v1 = before the Gaia alignment of the L3 coadds (Roman frame offset by about −10 mas vs Gaia DR3; affects nothing at the cutout / photometry level).
+<a href="index.html">← deep-zoom viewer</a></div>
+
+<h2>Robust high-z candidates (<span id="ncand"></span>)</h2>
+<p class="muted">z<sub>best</sub> &gt; 5.5, z<sub>l68</sub> &gt; 5, P(z&gt;5) &gt; 0.8, Δχ²(z&lt;4) &gt; 4, F062 coverage (and F106 for z ≥ 7), S/N &gt; 7 in F146 or F158,
+S/N &lt; 2 in every band blueward of Lyα, break &gt; 1 mag vs the 2σ limit, Roman/Euclid consistency, stars rejected. Not yet vetted by eye except z ≥ 7.
+Click <b>page</b> (or the row) to see the stamps (Euclid VIS/Y/J/H + Roman F062–F213), the SED fit and P(z); <b>view</b> opens the deep-zoom at the source.</p>
+<input id="filt" placeholder="filter, e.g. BD or 7."> <span class="muted" id="shown"></span>
+<table id="tab"><thead><tr><th>id</th><th>RA</th><th>Dec</th><th>z</th><th>z68</th><th>F158</th><th>M_UV</th><th>Δχ²</th><th class="l">flags</th><th class="l">links</th></tr></thead><tbody></tbody></table>
+
+</main>
+<div id="pv"><span class="x" onclick="this.parentNode.style.display='none'">✕</span><img id="pvimg"></div>
+<script>
+const ROWS = __ROWS__, SIZES = __SIZES__, AUTH = "__AUTH__";
+async function sha256hex(s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+function open_() { document.getElementById("gate").remove(); document.getElementById("main").style.display = "block"; build(); }
+document.getElementById("gform").onsubmit = async e => { e.preventDefault();
+  const h = await sha256hex(document.getElementById("gnick").value.trim() + ":" + document.getElementById("gpass").value);
+  if (h === AUTH) { sessionStorage.setItem("a3128auth", h); open_(); } else document.getElementById("gerr").textContent = "wrong nickname or password"; };
+if (sessionStorage.getItem("a3128auth") === AUTH) open_();
+const mb = b => (b / 1e6).toFixed(b > 1e7 ? 0 : 1) + " MB";
+function build() {
+  const desc = {"abell3128_roman_euclid_ls_v1.fits.gz": "full photometric catalog (318,462 sources)", "abell3128_lazy15_summary_v1.fits.gz": "Lazy 15-band photo-z summary (same ids)",
+                "highz_robust_v2.fits": "robust high-z candidates", "lrd_candidates_tight.fits": "LRD candidates (earlier selection)"};
+  document.getElementById("ncand").textContent = ROWS.length;
+  let key = "z", dir = -1;
+  const tb = document.querySelector("#tab tbody"), cols = ["id", "ra", "dec", "z", "zl", "m", "muv", "dchi", "flag"];
+  function render() {
+    const f = document.getElementById("filt").value.trim().toLowerCase();
+    const rs = ROWS.filter(r => !f || JSON.stringify(r).toLowerCase().includes(f)).sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+    tb.innerHTML = rs.map(r => `<tr><td>${r.id}</td><td>${r.ra.toFixed(5)}</td><td>${r.dec.toFixed(5)}</td><td>${r.z.toFixed(2)}</td><td>${r.zl.toFixed(2)}–${r.zu.toFixed(2)}</td>` +
+      `<td>${r.m.toFixed(2)}</td><td>${r.muv.toFixed(1)}</td><td>${r.dchi.toFixed(1)}</td><td class="l flag">${r.flag}</td><td class="l">` +
+      (r.page ? `<a href="#" data-pg="${r.page}">page</a> · ` : "") +
+      `<a href="index.html#ra=${r.ra}&dec=${r.dec}&zoom=60" target="_blank">view</a></td></tr>`).join("");
+    document.getElementById("shown").textContent = `${rs.length} shown`;
+    tb.querySelectorAll("a[data-pg]").forEach(a => { const show = e => { e.preventDefault(); document.getElementById("pvimg").src = a.dataset.pg; document.getElementById("pv").style.display = "block"; }; a.onclick = show; a.closest("tr").onclick = e => { if (e.target.tagName !== "A") show(e); }; });
+  }
+  document.querySelectorAll("#tab th").forEach((th, i) => { if (i < cols.length) th.onclick = () => { dir = key === cols[i] ? -dir : (cols[i] === "z" ? -1 : 1); key = cols[i]; render(); }; });
+  document.getElementById("filt").oninput = render; render();
+}
+</script></body></html>

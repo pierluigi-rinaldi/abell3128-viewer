@@ -10,6 +10,9 @@ rm -rf "$TMP"; mkdir -p "$TMP"
 cp "$VIEWER/index.html" "$TMP/"
 # only the tile pyramids that index.html references ("Url": "<name>_files/"); .dzi/.log not needed
 for n in $(grep -o "\"Url\": \"[A-Za-z0-9_-]*_files/\"" "$VIEWER/index.html" | sed "s/.*\"\\([A-Za-z0-9_-]*_files\\)\/\"/\\1/" | sort -u); do cp -r "$VIEWER/$n" "$TMP/"; done
+# candidate inspection pages (products.html + pages/), always included when built, so any publish keeps them
+PRODUCTS=${PRODUCTS:-/net/texel/data/users/rinaldi/roman_test/products_v1}
+if [ -f "$PRODUCTS/products.html" ]; then cp "$PRODUCTS/products.html" "$TMP/"; cp -r "$PRODUCTS/pages" "$TMP/"; fi
 touch "$TMP/.nojekyll"                                      # serve as-is, skip the Jekyll build
 cd "$TMP"
 git init -q
