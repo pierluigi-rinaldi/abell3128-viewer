@@ -147,7 +147,7 @@ function sedSVG(r) {
   return s; }
 function pzSVG(r) {
   const W = 560, H = 130, L = 50, Rr = 12, T = 8, B = 30, z0 = META.zgrid[0], z1 = META.zgrid[1], dz = META.zgrid[2];
-  const v = [...r[16]].map(ch => META.b64.indexOf(ch) / META.pzmax), X = z => L + (z - z0) / (z1 - z0) * (W - L - Rr), Y = p => H - B - p * (H - T - B);
+  const v = new Array(Math.round((z1 - z0) / dz) + 1).fill(0); r[16].slice(1).forEach((p, k) => { v[r[16][0] + k] = p / META.pzmax; }); X = z => L + (z - z0) / (z1 - z0) * (W - L - Rr), Y = p => H - B - p * (H - T - B);
   let d = `M${X(z0)},${Y(0)} ` + v.map((p, k) => `L${X(z0 + k * dz)},${Y(p)}`).join(" ") + ` L${X(z1)},${Y(0)} Z`;
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border-radius:4px;margin-top:6px;font:12px Helvetica,Arial;font-weight:bold">` +
           `<rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - B}" fill="none" stroke="#000" stroke-width="2.5"/><path d="${d}" fill="rgba(31,119,180,.35)" stroke="#1f77b4" stroke-width="2.5"/>`;
