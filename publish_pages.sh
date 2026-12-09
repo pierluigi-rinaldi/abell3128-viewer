@@ -13,6 +13,7 @@ for n in $(grep -o "\"Url\": \"[A-Za-z0-9_-]*_files/\"" "$VIEWER/index.html" | s
 # candidate inspection pages (products.html + pages/), always included when built, so any publish keeps them
 PRODUCTS=${PRODUCTS:-/net/texel/data/users/rinaldi/roman_test/products_v1}
 if [ -f "$PRODUCTS/products.html" ]; then cp "$PRODUCTS/products.html" "$TMP/"; cp -r "$PRODUCTS/pages" "$TMP/"; fi
+if [ -f "$PRODUCTS/cat/meta.json" ]; then cp -r "$PRODUCTS/cat" "$TMP/"; rm -f "$TMP/cat/"*.log; fi
 touch "$TMP/.nojekyll"                                      # serve as-is, skip the Jekyll build
 cd "$TMP"
 git init -q

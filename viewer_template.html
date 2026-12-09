@@ -29,7 +29,7 @@ Layer: <select id="layer"></select><br>
 Go to RA Dec: <input id="goto" size="20" placeholder="52.66 -52.55"> <button id="gobtn">go</button>
 <div id="list"></div></div>
 <div id="coord">RA, Dec</div>
-<div id="info"><button id="infox" style="float:right;background:#c33;color:#fff;border:0;border-radius:5px;padding:4px 10px;font-weight:bold;cursor:pointer">✕ close</button><div class="meta" id="infometa"></div><a id="infolink" target="_blank">open full size</a><img id="infoimg"></div>
+<div id="info"><button id="infox" style="float:right;background:#c33;color:#fff;border:0;border-radius:5px;padding:4px 10px;font-weight:bold;cursor:pointer">✕ close</button><div class="meta" id="infometa"></div><a id="infolink" target="_blank">open full size</a><img id="infoimg"><div id="infoplot"></div></div>
 <script>
 const LAYERS = __LAYERS__, MARKERS = __MARKERS__, MARKERS_ON = __MARKERS_ON__, COLORS = ["#ff4fd8", "#ffd23f", "#4fffb0", "#7fb2ff"];
 const d2r = Math.PI / 180;
@@ -97,18 +97,83 @@ function redraw() { viewer.clearOverlays(); list.innerHTML = ""; const it = view
     viewer.addOverlay({element: el, location: it.imageToViewportCoordinates(p[0], p[1])});
     const row = document.createElement("div"); row.style.color = COLORS[i]; row.textContent = `${m[2]}  ${m[0].toFixed(5)} ${m[1].toFixed(5)}`;
     row.onclick = () => { goTo(m[0], m[1], 2); if (m[3]) showInfo(m, el); }; list.appendChild(row); }); }); }
-function showInfo(m, el) { document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); if (el) el.classList.add("sel");
+let showInfo = function (m, el) { document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); if (el) el.classList.add("sel");
   document.getElementById("infometa").innerHTML = `<b style="color:#fff">${m[2]}</b><br>RA ${m[0].toFixed(6)}  Dec ${m[1].toFixed(6)}<br>${m[4] || ""}`;
   document.getElementById("infoimg").src = m[3]; document.getElementById("infolink").href = m[3]; document.getElementById("info").style.display = "block"; }
 document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("infox").click(); });
 document.getElementById("infox").onclick = () => { document.getElementById("info").style.display = "none"; document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); };
-// click on the map: nearest shown source with a page within 1.5"
-viewer.addHandler("canvas-click", e => { if (!e.quick) return; const it = viewer.world.getItemAt(0); if (!it) return;
+// ---- click any source: per-cell catalog (cat/<ix>_<iy>.json), SED + P(z) drawn in the browser ----
+let META = null, selEl = null; const CELLS = {}, PAGES = {};
+fetch("cat/meta.json").then(r => r.json()).then(m => { META = m; }).catch(() => {});
+Object.keys(MARKERS).forEach(k => MARKERS[k].forEach(m => { if (m[3]) { const q = /id(\d+)\.png/.exec(m[3]); if (q) PAGES[+q[1]] = m; } }));
+function cellRows(a, b) { const k = a + "_" + b; if (!(k in CELLS)) CELLS[k] = fetch(`cat/${k}.json`).then(r => r.ok ? r.json() : []).catch(() => []); return CELLS[k]; }
+async function nearestSource(ra, dec, rmax) {
+  if (!META) return null; const c = META.cell, dd = 2 / 3600, dr = dd / Math.cos(dec * d2r), keys = new Set();
+  for (const x of [ra - dr, ra, ra + dr]) for (const y of [dec - dd, dec, dec + dd]) keys.add(Math.floor(x / c) + "_" + Math.floor(y / c));
+  let best = null, bd = rmax;
+  for (const k of keys) { const [a, b] = k.split("_").map(Number); for (const r of await cellRows(a, b)) {
+    const d = 3600 * Math.hypot((r[1] - ra) * Math.cos(dec * d2r), r[2] - dec); if (d < bd) { bd = d; best = r; } } }
+  return best; }
+function ring(ra, dec) { const it = viewer.world.getItemAt(0); if (!it) return; if (selEl) viewer.removeOverlay(selEl);
+  selEl = document.createElement("div"); selEl.className = "mk"; selEl.style.borderColor = "#fff"; selEl.style.boxShadow = "0 0 0 2px #000";
+  const p = sky2pix(LAYERS[cur].wcs, ra, dec); viewer.addOverlay({element: selEl, location: it.imageToViewportCoordinates(p[0], p[1])}); }
+const BCOL = b => /^F\d/.test(b) ? "#ff5a5a" : (["VIS", "Y", "J", "H"].includes(b) ? "#c08bff" : "#7fc4ff");
+const fmt = (x, d) => x === null || x === undefined ? "–" : x.toFixed(d);
+function sedSVG(r) {
+  const W = 560, H = 300, L = 50, Rr = 12, T = 12, B = 38, lam = META.pivot, bands = META.bands, f = r[12], e = r[13], mo = r[14], ml = r[15];
+  const mag = x => 31.4 - 2.5 * Math.log10(x), ys = [], det = [], lim = [];
+  bands.forEach((b, i) => { if (e[i] === null || !(e[i] > 0)) return;
+    if (f[i] !== null && f[i] > 2 * e[i]) { const m = mag(f[i]); det.push([i, m, Math.min(1.0857 * e[i] / f[i], 1.5)]); ys.push(m); }
+    else { const m = mag(2 * e[i]); lim.push([i, m]); ys.push(m); } });
+  [mo, ml].forEach(a => a.forEach(v => { if (v !== null && v > 0) ys.push(mag(v)); }));
+  if (!ys.length) return "<div>no photometry</div>";
+  const dm = det.map(d => d[1]); let lo = Math.min(...ys) - 0.6, hi = Math.max(...ys) + 0.6;
+  if (dm.length) { lo = Math.max(lo, Math.min(...dm) - 3); hi = Math.min(hi, Math.max(...dm) + 4); }
+  const lx0 = Math.log10(0.4), lx1 = Math.log10(5.5), X = l => L + (Math.log10(l) - lx0) / (lx1 - lx0) * (W - L - Rr), Y = m => T + (Math.min(Math.max(m, lo), hi) - lo) / (hi - lo) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border-radius:4px;font:12px Helvetica,Arial;font-weight:bold">`;
+  s += `<rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - B}" fill="none" stroke="#000" stroke-width="2.5"/>`;
+  [0.5, 1, 2, 4].forEach(t => { const x = X(t); s += `<line x1="${x}" x2="${x}" y1="${H - B}" y2="${H - B - 7}" stroke="#000" stroke-width="2"/><text x="${x}" y="${H - B + 15}" text-anchor="middle">${t}</text>`; });
+  for (let m = Math.ceil(lo); m <= hi; m++) { const y = Y(m); s += `<line x1="${L}" x2="${L + 7}" y1="${y}" y2="${y}" stroke="#000" stroke-width="2"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${m}</text>`; }
+  s += `<text x="${(W + L) / 2}" y="${H - 6}" text-anchor="middle">observed wavelength [µm]</text><text transform="translate(13,${(H - B + T) / 2}) rotate(-90)" text-anchor="middle">AB mag</text>`;
+  [[ml, "#f39c12"], [mo, "#555"]].forEach(([a, c]) => a.forEach((v, i) => { if (v !== null && v > 0) { const x = X(lam[i]), y = Y(mag(v));
+    s += `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="none" stroke="${c}" stroke-width="2.2"><title>${bands[i]} model ${mag(v).toFixed(2)}</title></rect>`; } }));
+  lim.forEach(([i, m]) => { const x = X(lam[i]), y = Y(m), c = BCOL(bands[i]);
+    s += `<line x1="${x}" x2="${x}" y1="${y}" y2="${y + 16}" stroke="${c}" stroke-width="2.5"/><path d="M${x - 6},${y + 12} L${x + 6},${y + 12} L${x},${y + 22} Z" fill="${c}" stroke="#000" stroke-width="1.2"><title>${bands[i]} 2σ > ${m.toFixed(2)}</title></path>`; });
+  det.forEach(([i, m, em]) => { const x = X(lam[i]), c = BCOL(bands[i]);
+    s += `<line x1="${x}" x2="${x}" y1="${Y(m - em)}" y2="${Y(m + em)}" stroke="${c}" stroke-width="3"/><circle cx="${x}" cy="${Y(m)}" r="6.5" fill="${c}" stroke="#000" stroke-width="1.8"><title>${bands[i]} ${m.toFixed(2)} ± ${em.toFixed(2)}</title></circle>`; });
+  s += `<g transform="translate(${W - Rr - 168},${H - B - 66})"><circle cx="6" cy="6" r="5" fill="#ff5a5a" stroke="#000"/><text x="16" y="10">Roman</text><circle cx="70" cy="6" r="5" fill="#c08bff" stroke="#000"/><text x="80" y="10">Euclid</text>` +
+       `<circle cx="6" cy="24" r="5" fill="#7fc4ff" stroke="#000"/><text x="16" y="28">DECam / WISE</text><rect x="1" y="38" width="10" height="10" fill="none" stroke="#555" stroke-width="2"/><text x="16" y="47">best-fit model</text>` +
+       `<rect x="104" y="38" width="10" height="10" fill="none" stroke="#f39c12" stroke-width="2"/><text x="119" y="47">low-z</text></g></svg>`;
+  return s; }
+function pzSVG(r) {
+  const W = 560, H = 130, L = 50, Rr = 12, T = 8, B = 30, z0 = META.zgrid[0], z1 = META.zgrid[1], dz = META.zgrid[2];
+  const v = [...r[16]].map(ch => META.b64.indexOf(ch) / META.pzmax), X = z => L + (z - z0) / (z1 - z0) * (W - L - Rr), Y = p => H - B - p * (H - T - B);
+  let d = `M${X(z0)},${Y(0)} ` + v.map((p, k) => `L${X(z0 + k * dz)},${Y(p)}`).join(" ") + ` L${X(z1)},${Y(0)} Z`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border-radius:4px;margin-top:6px;font:12px Helvetica,Arial;font-weight:bold">` +
+          `<rect x="${L}" y="${T}" width="${W - L - Rr}" height="${H - T - B}" fill="none" stroke="#000" stroke-width="2.5"/><path d="${d}" fill="rgba(31,119,180,.35)" stroke="#1f77b4" stroke-width="2.5"/>`;
+  for (let z = 0; z <= 15; z += 3) s += `<line x1="${X(z)}" x2="${X(z)}" y1="${H - B}" y2="${H - B - 6}" stroke="#000" stroke-width="2"/><text x="${X(z)}" y="${H - B + 15}" text-anchor="middle">${z}</text>`;
+  if (r[3] !== null) s += `<line x1="${X(r[3])}" x2="${X(r[3])}" y1="${T}" y2="${H - B}" stroke="#000" stroke-width="2" stroke-dasharray="5,4"/>`;
+  return s + `<text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle">z</text><text transform="translate(16,${(H - B + T) / 2}) rotate(-90)" text-anchor="middle">P(z)</text></svg>`; }
+function showSource(r) {
+  document.getElementById("infometa").innerHTML = `<b style="color:#fff">id ${r[0]}</b> &nbsp; RA ${r[1].toFixed(6)} Dec ${r[2].toFixed(6)}<br>` +
+    `z = ${fmt(r[3], 2)} (68%: ${fmt(r[4], 2)}–${fmt(r[5], 2)}) · χ² ${fmt(r[7], 1)} · low-z z = ${fmt(r[8], 2)} χ² ${fmt(r[9], 1)} · M_UV ${fmt(r[6], 1)}<br>` +
+    `r50 ${fmt(r[10], 2)}" · CLASS_STAR ${fmt(r[11], 2)} · F158 ${r[12][10] > 0 ? (31.4 - 2.5 * Math.log10(r[12][10])).toFixed(2) : "–"}`;
+  document.getElementById("infoplot").innerHTML = sedSVG(r) + pzSVG(r);
+  document.getElementById("infoimg").style.display = "none"; document.getElementById("infolink").style.display = "none";
+  document.getElementById("info").style.display = "block"; }
+const _showInfo = showInfo;
+showInfo = function (m, el) { document.getElementById("infoplot").innerHTML = ""; document.getElementById("infoimg").style.display = "block";
+  document.getElementById("infolink").style.display = "inline"; _showInfo(m, el); ring(m[0], m[1]); };
+viewer.addHandler("canvas-click", async e => { if (!e.quick) return; const it = viewer.world.getItemAt(0); if (!it) return;
   const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)), s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
-  let best = null, bd = 1.5;
-  Object.keys(MARKERS).forEach(k => { if (!shown[k]) return; MARKERS[k].forEach(m => { if (!m[3]) return;
-    const d = 3600 * Math.hypot((m[0] - s[0]) * Math.cos(s[1] * d2r), m[1] - s[1]); if (d < bd) { bd = d; best = m; } }); });
+  const r = await nearestSource(s[0], s[1], 1.0);
+  if (r && PAGES[r[0]]) { showInfo(PAGES[r[0]], null); return; }
+  if (r) { showSource(r); ring(r[1], r[2]); return; }
+  let best = null, bd = 1.5;   // fallback: a candidate marker within 1.5"
+  Object.values(PAGES).forEach(m => { const d = 3600 * Math.hypot((m[0] - s[0]) * Math.cos(s[1] * d2r), m[1] - s[1]); if (d < bd) { bd = d; best = m; } });
   if (best) showInfo(best, null); });
+document.getElementById("infox").addEventListener("click", () => { if (selEl) { viewer.removeOverlay(selEl); selEl = null; } });
+
 viewer.addHandler("open", redraw);
 new OpenSeadragon.MouseTracker({element: viewer.container, moveHandler: e => { const it = viewer.world.getItemAt(0); if (!it) return;
   const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)); const s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
