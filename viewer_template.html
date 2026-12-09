@@ -22,7 +22,7 @@ html,body{margin:0;height:100%;background:#000;font:13px/1.4 -apple-system,Helve
 <input id="gnick" placeholder="nickname" autocomplete="username"><input id="gpass" type="password" placeholder="password" autocomplete="current-password">
 <button type="submit">enter</button><div id="gerr"></div></form></div>
 <div id="v"></div>
-<div id="panel"><b>Abell 3128 · Roman WFI · program 1061</b><br>
+<div id="panel"><b>Abell 3128 · Roman WFI · program 1061</b> <a href="#" onclick="logout();return false" style="float:right;color:#9ab;font-size:11px">log out</a><br>
 Layer: <select id="layer"></select><br>
 <div id="mks"></div>
 Go to RA Dec: <input id="goto" size="20" placeholder="52.66 -52.55"> <button id="gobtn">go</button>
@@ -54,9 +54,10 @@ async function sha256hex(s) { const b = await crypto.subtle.digest("SHA-256", ne
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 document.getElementById("gform").onsubmit = async e => { e.preventDefault();
   const h = await sha256hex(document.getElementById("gnick").value.trim() + ":" + document.getElementById("gpass").value);
-  if (h === AUTH) { sessionStorage.setItem("a3128auth", h); document.getElementById("gate").remove(); start(); }
+  if (h === AUTH) { localStorage.setItem("a3128auth", h);   /* remembered in this browser across tabs and restarts (was sessionStorage = per tab) */ document.getElementById("gate").remove(); start(); }
   else document.getElementById("gerr").textContent = "wrong nickname or password"; };
-if (sessionStorage.getItem("a3128auth") === AUTH) { document.getElementById("gate").remove(); start(); }
+function logout() { localStorage.removeItem("a3128auth"); sessionStorage.removeItem("a3128auth"); location.reload(); }
+if (localStorage.getItem("a3128auth") === AUTH) { document.getElementById("gate").remove(); start(); }
 
 function start() {
 const scaleOf = l => 3600 * Math.hypot(l.wcs.cd[0][0], l.wcs.cd[1][0]) * l.wcs.bin;   // arcsec per image pixel of a layer
