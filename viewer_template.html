@@ -14,6 +14,9 @@ html,body{margin:0;height:100%;background:#000;font:13px/1.4 -apple-system,Helve
 #gate form{background:rgba(30,30,36,.95);padding:22px 26px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:240px}
 #gate input{padding:6px 8px;border-radius:5px;border:1px solid #555;background:#111;color:#eee} #gate button{padding:6px;border-radius:5px;cursor:pointer}
 #gerr{color:#ff7a7a;min-height:1em}
+#info{position:absolute;top:10px;right:10px;bottom:10px;width:min(46vw,780px);z-index:20;background:rgba(14,14,18,.94);border:1px solid #444;border-radius:8px;padding:8px 10px;overflow:auto;display:none}
+#info img{width:100%;display:block;background:#fff;border-radius:4px;margin-top:6px} #info .x{float:right;cursor:pointer;color:#fff;font-size:16px;padding:0 4px}
+#info .meta{font-family:Menlo,monospace;font-size:12px;color:#ddd} .mk.sel{box-shadow:0 0 0 3px #fff}
 </style></head><body>
 <div id="gate"><form id="gform"><b style="color:#fff">Abell 3128 · Roman WFI viewer</b>
 <input id="gnick" placeholder="nickname" autocomplete="username"><input id="gpass" type="password" placeholder="password" autocomplete="current-password">
@@ -26,8 +29,9 @@ Layer: <select id="layer"></select><br>
 Go to RA Dec: <input id="goto" size="20" placeholder="52.66 -52.55"> <button id="gobtn">go</button>
 <div id="list"></div></div>
 <div id="coord">RA, Dec</div>
+<div id="info"><span class="x" id="infox">✕</span><div class="meta" id="infometa"></div><a id="infolink" target="_blank">open full size</a><img id="infoimg"></div>
 <script>
-const LAYERS = __LAYERS__, MARKERS = __MARKERS__, COLORS = ["#ff4fd8", "#ffd23f", "#4fffb0", "#7fb2ff"];
+const LAYERS = __LAYERS__, MARKERS = __MARKERS__, MARKERS_ON = __MARKERS_ON__, COLORS = ["#ff4fd8", "#ffd23f", "#4fffb0", "#7fb2ff"];
 const d2r = Math.PI / 180;
 function pix2sky(w, xi, yi) {           // xi, yi: image pixel of the layer (0-based, y down)
   const X = xi * w.bin + 1 + (w.bin - 1) / 2, Y = (w.ny - 1 - yi) * w.bin + 1 + (w.bin - 1) / 2;  // to full-res FITS 1-based, y up
@@ -81,16 +85,29 @@ function switchLayer(i, v) { cur = i; sel.value = i; ready = false; viewer.open(
 sel.onchange = () => switchLayer(+sel.value, getView());
 const mkdiv = document.getElementById("mks"), list = document.getElementById("list");
 Object.keys(MARKERS).forEach((k, i) => { const lab = document.createElement("label");
-  lab.innerHTML = `<input type="checkbox"> <span style="color:${COLORS[i]}">●</span> ${k}<br>`; lab.querySelector("input").onchange = e => { shown[k] = e.target.checked; redraw(); };
+  const on = MARKERS_ON.includes(k); shown[k] = on;
+  lab.innerHTML = `<input type="checkbox" ${on ? "checked" : ""}> <span style="color:${COLORS[i]}">●</span> ${k}<br>`; lab.querySelector("input").onchange = e => { shown[k] = e.target.checked; redraw(); };
   mkdiv.appendChild(lab); });
 function goTo(ra, dec, zoomPx) { const it = viewer.world.getItemAt(0); if (!it) return;
   setView({ra, dec, zoom: (zoomPx || 1.5) / scaleOf(LAYERS[cur])}, false); }
 function redraw() { viewer.clearOverlays(); list.innerHTML = ""; const it = viewer.world.getItemAt(0); if (!it) return;
   Object.keys(MARKERS).forEach((k, i) => { if (!shown[k]) return; MARKERS[k].forEach(m => { const p = sky2pix(LAYERS[cur].wcs, m[0], m[1]);
     const el = document.createElement("div"); el.className = "mk"; el.style.borderColor = COLORS[i]; el.title = m[2] + `  (${m[0].toFixed(5)}, ${m[1].toFixed(5)})`;
+    if (m[3]) { el.style.cursor = "pointer"; new OpenSeadragon.MouseTracker({element: el, clickHandler: () => showInfo(m, el)}); }
     viewer.addOverlay({element: el, location: it.imageToViewportCoordinates(p[0], p[1])});
     const row = document.createElement("div"); row.style.color = COLORS[i]; row.textContent = `${m[2]}  ${m[0].toFixed(5)} ${m[1].toFixed(5)}`;
-    row.onclick = () => goTo(m[0], m[1], 2); list.appendChild(row); }); }); }
+    row.onclick = () => { goTo(m[0], m[1], 2); if (m[3]) showInfo(m, el); }; list.appendChild(row); }); }); }
+function showInfo(m, el) { document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); if (el) el.classList.add("sel");
+  document.getElementById("infometa").innerHTML = `<b style="color:#fff">${m[2]}</b><br>RA ${m[0].toFixed(6)}  Dec ${m[1].toFixed(6)}<br>${m[4] || ""}`;
+  document.getElementById("infoimg").src = m[3]; document.getElementById("infolink").href = m[3]; document.getElementById("info").style.display = "block"; }
+document.getElementById("infox").onclick = () => { document.getElementById("info").style.display = "none"; document.querySelectorAll(".mk.sel").forEach(x => x.classList.remove("sel")); };
+// click on the map: nearest shown source with a page within 1.5"
+viewer.addHandler("canvas-click", e => { if (!e.quick) return; const it = viewer.world.getItemAt(0); if (!it) return;
+  const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)), s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);
+  let best = null, bd = 1.5;
+  Object.keys(MARKERS).forEach(k => { if (!shown[k]) return; MARKERS[k].forEach(m => { if (!m[3]) return;
+    const d = 3600 * Math.hypot((m[0] - s[0]) * Math.cos(s[1] * d2r), m[1] - s[1]); if (d < bd) { bd = d; best = m; } }); });
+  if (best) showInfo(best, null); });
 viewer.addHandler("open", redraw);
 new OpenSeadragon.MouseTracker({element: viewer.container, moveHandler: e => { const it = viewer.world.getItemAt(0); if (!it) return;
   const ip = it.viewportToImageCoordinates(viewer.viewport.pointFromPixel(e.position)); const s = pix2sky(LAYERS[cur].wcs, ip.x, ip.y);

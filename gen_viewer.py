@@ -39,5 +39,16 @@ if SHOW_MARKERS:
     l = Table.read(f"{R}/photoz/lrd_candidates_tight.fits"); mk[f"LRD candidates ({len(l)})"] = [[float(r), float(s), f"id {i} z={z:.2f}"] for r, s, i, z in zip(l["ra"], l["dec"], l["id"], l["z_best"])]
   except Exception as e:
     print("no LRD table", e)
-html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk)).replace("__AUTH__", open(f"{R}/viewer_auth.sha256").read().strip())
+# clickable high-z candidates with inspection pages (products_v1/pages, made by make_pages_v1.sh); on by default
+mk_on = []
+try:
+  hz = Table.read(f"{R}/photoz_v1/highz_robust_v2.fits"); key = f"high-z candidates ({len(hz)})"
+  mk[key] = [[float(r["ra"]), float(r["dec"]), f"id {int(r['id'])}  z={float(r['z_best']):.2f}", f"pages/id{int(r['id'])}.png",
+              f"z68 {float(r['z_l68']):.2f}–{float(r['z_u68']):.2f} · F158 {float(r['m158']):.2f} · M_UV {float(r['M_UV']):.1f} · Δχ² {float(r['delta_chi2']):.1f}"
+              + (" · compact" if r["compact"] else "") + (" · BD-like" if r["bd_flag"] else "")]
+             for r in hz if os.path.exists(f"{R}/products_v1/pages/id{int(r['id'])}.png")]
+  mk_on.append(key)
+except Exception as e:
+  print("no high-z candidate pages", e)
+html = open(f"{R}/viewer_template.html").read().replace("__LAYERS__", json.dumps(layers)).replace("__MARKERS__", json.dumps(mk)).replace("__MARKERS_ON__", json.dumps(mk_on)).replace("__AUTH__", open(f"{R}/viewer_auth.sha256").read().strip())
 open(f"{R}/viewer/index.html", "w").write(html); print("layers", [x["name"] for x in layers], "markers", {k: len(v) for k, v in mk.items()})
